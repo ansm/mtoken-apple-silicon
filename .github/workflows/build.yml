@@ -8,18 +8,8 @@ on:
 permissions:
   contents: read
 jobs:
-  tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m unittest discover -s bridge -p 'test_*.py' -v
   build:
-    needs: tests
-    # Intel CI builds the frozen Intel worker and cross-compiles the native ARM64 GUI.
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Check tagged version
@@ -30,12 +20,6 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match app version $version."
             exit 1
           fi
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          architecture: x64
-      - name: Install build dependency
-        run: python -m pip install 'PyInstaller==6.22.3'
       - name: Build development DMG
         run: packaging/build-macos.sh
       - uses: actions/upload-artifact@v4
@@ -89,7 +73,7 @@ jobs:
 
           The DMG is unsigned and unnotarized. The app is ad-hoc signed. macOS Gatekeeper may block the downloaded app. Keep macOS security settings enabled.
 
-          The dashboard verifies the original vendor library before loading it. Follow the README for driver setup, Adobe Acrobat integration, and building locally from source without an Apple Developer account.
+          The dashboard verifies the native Longmai driver before loading it. Follow the README for driver setup, Adobe Acrobat integration, and building locally from source without an Apple Developer account.
           EOF
 
           gh release create "$GITHUB_REF_NAME" "$dmg" "$checksum" \

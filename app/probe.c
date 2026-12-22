@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <dlfcn.h>
 #include <PCSC/winscard.h>
+#include <Security/Security.h>
 #include "pkcs11.h"
 
 static int readers(void) {
@@ -28,7 +29,26 @@ static int readers(void) {
     printf("READERS %zu\n",count);return 0;
 }
 
+static int valid_driver(const char *path) {
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, strlen(path), false);
+    if (!url) return 0;
+    SecStaticCodeRef code = NULL;
+    SecRequirementRef requirement = NULL;
+    OSStatus status = SecStaticCodeCreateWithPath(url, kSecCSDefaultFlags, &code);
+    CFRelease(url);
+    if (status == errSecSuccess)
+        status = SecRequirementCreateWithString(
+            CFSTR("anchor apple generic and certificate leaf[subject.OU] = \"4M7RX53G2N\""),
+            kSecCSDefaultFlags, &requirement);
+    if (status == errSecSuccess)
+        status = SecStaticCodeCheckValidity(code, kSecCSDefaultFlags, requirement);
+    if (requirement) CFRelease(requirement);
+    if (code) CFRelease(code);
+    return status == errSecSuccess;
+}
+
 static int check(const char *path) {
+    if (!valid_driver(path)) {puts("PROBE_ERROR driver signature");return 2;}
     void *d=dlopen(path,RTLD_NOW|RTLD_LOCAL);
     if(!d){puts("PROBE_ERROR load");return 2;}
     CK_RV (*get_list)(CK_FUNCTION_LIST_PTR_PTR)=dlsym(d,"C_GetFunctionList");
