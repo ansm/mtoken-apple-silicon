@@ -12,12 +12,13 @@ Use a test document and the correct PIN, never reset a production token.
 - [x] Detect the connected CryptoIDA reader and read one public certificate with
       **Test token**, while Acrobat is closed. No PIN entry or signing.
 - [x] Read one public certificate through the Intel slice of the universal module.
-- [ ] Confirm Acrobat can attach the installed module and list the public certificate.
-      Stop at certificate discovery for a PIN-free check.
+- [x] The device owner attached the installed module in Adobe Acrobat and
+      signed a PDF using the CryptoIDA.
 
 ## Release acceptance
 
-- [ ] Verify all hardware-free tests and the installer build run in GitHub Actions.
+- [x] Verify the hardware-free tests and development installer build run in
+      [GitHub Actions](https://github.com/ansm/mtoken-apple-silicon/actions/runs/51048517190).
 - [ ] Sign/notarize the DMG; Gatekeeper accepts it on a clean Mac (without
       changing security settings).
 - [ ] Drag to Applications and open the notarized app. On a Mac without Rosetta, the setup

@@ -175,13 +175,14 @@ The v0.4.0 development DMG was built and installed on an Apple Silicon Mac
 running macOS 27.0.1. The dashboard downloaded and verified the original
 vendor library, started the worker, and read one public certificate from a
 connected CryptoIDA without a PIN. The Intel slice of the PKCS#11 module also
-read the public certificate. Acrobat module attachment and notarization for
-this build remain pending.
+read the public certificate. The device owner confirmed that Adobe Acrobat
+attached the module and used the CryptoIDA to sign a PDF.
 
 Hardware-free tests exercise the PKCS#11 proxy with a mock provider, transport
-translation and driver import. On macOS, seven tests pass and the Linux-only
-trampoline test is skipped. See [the acceptance checklist](TEST_PLAN.md) for
-the remaining checks for a public release.
+translation and driver import. GitHub Actions passed the Linux tests and built
+the development DMG on a push to `main`. On macOS, seven tests pass and the
+Linux-only trampoline test is skipped. Public release still requires Developer
+ID signing, notarization, and the clean-Mac checks in the [acceptance checklist](TEST_PLAN.md).
 
 ## Uninstall
 
