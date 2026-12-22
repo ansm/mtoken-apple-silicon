@@ -10,6 +10,11 @@ jobs:
     environment: release
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install native signing build dependencies
+        run: python3 -m pip install -r packaging/pdf-signer-requirements.txt
       - name: Import Developer ID and configure notarization
         shell: bash
         env:

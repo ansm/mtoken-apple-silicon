@@ -3,34 +3,43 @@ import AppKit
 
 @MainActor final class DriverModel: ObservableObject {
     @Published private(set) var driverReady = false
-    @Published private(set) var readers: Int?
+    @Published private(set) var devices: [TokenDevice] = []
     @Published private(set) var working = false
-    @Published private(set) var certificateCount: Int?
     @Published private(set) var message = "Checking your Mac…"
-    private var polling = false
+    @Published private(set) var inventoryError = false
+    var signingSessionOpen = false
+    @Published private(set) var polling = false
     private let probe = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/TokenProbe")
 
     func initialize() async {
         driverReady = await Task.detached(priority: .utility) {
             (try? NativeDriver.verify(NativeDriver.module)) != nil
         }.value
-        message = driverReady ? "Native driver ready. Close Acrobat before testing the token." :
-            "Download or import the native Longmai driver to get started."
+        message = driverReady ? "Native driver verified." :
+            "Download or import the native Longmai driver."
         while !Task.isCancelled {
-            await refreshReaders()
-            try? await Task.sleep(for: .seconds(3))
+            await refreshDevices()
+            try? await Task.sleep(for: .seconds(5))
         }
     }
 
-    func refreshReaders() async {
-        guard !polling, !working else { return }
+    func refreshDevices() async {
+        guard driverReady, !polling, !working, !signingSessionOpen else { return }
         polling = true
         defer { polling = false }
-        let result = await Task.detached(priority: .utility) { [probe] in runTool(probe, ["--readers"]) }.value
-        let count = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        let updated = result.code == 0 && count.hasPrefix("READERS ") ? Int(count.dropFirst(8)) : nil
-        if readers != updated { certificateCount = nil }
-        readers = updated
+        do {
+            let current = try await Task.detached(priority: .utility) { [probe] in
+                try NativeDriver.verify(NativeDriver.module)
+                let data = try runDataTool(probe, ["--inventory", NativeDriver.module.path])
+                return try PropertyListDecoder().decode([TokenDevice].self, from: data)
+            }.value
+            guard !signingSessionOpen else { return }
+            devices = current
+            inventoryError = false
+        } catch {
+            devices = []
+            inventoryError = true
+        }
     }
 
     func chooseDriver() {
@@ -42,7 +51,7 @@ import AppKit
         Task {
             await importDriver(url)
             working = false
-            await refreshReaders()
+            await refreshDevices()
         }
     }
 
@@ -67,7 +76,7 @@ import AppKit
                 message = "Download unavailable. Try again or import the ZIP from ProDigiSign."
             }
             working = false
-            await refreshReaders()
+            await refreshDevices()
         }
     }
 
@@ -76,37 +85,9 @@ import AppKit
         do {
             try await Task.detached(priority: .utility) { try NativeDriver.install(from: url) }.value
             driverReady = true
-            certificateCount = nil
             message = "Native driver verified. Test your token or copy the module path for Acrobat."
         } catch {
             message = error.localizedDescription
-        }
-    }
-
-    func testToken() {
-        guard driverReady, readers == 1, !working else { return }
-        working = true
-        certificateCount = nil
-        message = "Checking public certificates…"
-        Task {
-            defer { working = false }
-            do {
-                let result = try await Task.detached(priority: .utility) { [probe] in
-                    try NativeDriver.verify(NativeDriver.module)
-                    return runTool(probe, ["--check", NativeDriver.module.path])
-                }.value
-                if result.code == 0,
-                   let line = result.output.split(separator: "\n").first(where: { $0.hasPrefix("CERTIFICATES ") }),
-                   let count = Int(line.dropFirst(13)) {
-                    certificateCount = count
-                    message = count > 0 ? "Public certificate check passed." : "The token contains no public certificates."
-                } else {
-                    message = "Certificate check failed. Close Acrobat and other token apps, reconnect the token, and retry."
-                }
-            } catch {
-                driverReady = false
-                message = error.localizedDescription
-            }
         }
     }
 
@@ -144,106 +125,147 @@ import AppKit
 
 }
 
-struct StatusTile: View {
-    let label: String
-    let value: String
-    let icon: String
-    let good: Bool
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Image(systemName: icon)
-                Spacer()
-                Circle().fill(good ? Color.green : Color.orange).frame(width: 8, height: 8)
-            }.foregroundStyle(good ? Color.green : Color.secondary)
-            Text(value).font(.headline).lineLimit(2)
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }.padding(15)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-    }
-}
-
 struct MainView: View {
-    @ObservedObject var m: DriverModel
-    @State private var showInstructions = false
+    @ObservedObject var model: DriverModel
+    @State private var deviceID: String?
+    @State private var certificateID: String?
+    @State private var signing: TokenSigningSelection?
+
+    private var device: TokenDevice? { model.devices.first { $0.id == deviceID } ?? model.devices.first }
+    private var certificate: TokenCertificate? {
+        device?.publicCertificates.first { $0.id == certificateID } ??
+            (device?.publicCertificates.count == 1 ? device?.publicCertificates.first : nil)
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(alignment: .center, spacing: 14) {
-                    Image(systemName: "key.radiowaves.forward.fill")
-                        .font(.system(size: 28, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(width: 54, height: 54)
-                        .background(Color(red:0.20,green:0.34,blue:0.64), in: RoundedRectangle(cornerRadius: 13))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Sovereign Token Bridge").font(.title.bold())
-                        Text("Hardware-backed signing on Apple Silicon").foregroundStyle(.secondary)
+        NavigationSplitView {
+            List(selection: $deviceID) {
+                Section("Connected tokens") {
+                    ForEach(model.devices) { device in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(device.title, systemImage: "key.horizontal")
+                            if let serial = device.serial, !serial.isEmpty {
+                                Text(serial).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            }
+                        }.tag(device.id)
                     }
-                    Spacer()
-                    Text("v0.5 beta").font(.caption).foregroundStyle(.secondary)
+                    if model.devices.isEmpty {
+                        Text(model.inventoryError ? "Token scan unavailable" : "No tokens found")
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                HStack(spacing: 10) {
-                    StatusTile(label: "CryptoIDA reader", value: m.readers == nil ? "Checking" : m.readers == 1 ? "Connected" : m.readers == 0 ? "Not connected" : "Multiple readers",
-                               icon: "key.horizontal", good: m.readers == 1)
-                    StatusTile(label: "Vendor library", value: m.driverReady ? "Verified" : "Not installed", icon: "checkmark.shield", good: m.driverReady)
-                }
-                if !m.driverReady {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("First-time setup").font(.headline)
-                        Text("Download and verify Longmai’s native driver.").foregroundStyle(.secondary)
+            }.navigationSplitViewColumnWidth(min: 200, ideal: 240)
+        } detail: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if !model.driverReady {
+                        Text("Set up your token").font(.title2.bold())
+                        Text(model.message).foregroundStyle(.secondary)
+                        if model.working { ProgressView().controlSize(.small) }
                         HStack {
-                            Button("Download driver") { m.downloadDriver() }.buttonStyle(.borderedProminent)
-                            Button("Import driver…") { m.chooseDriver() }
+                            Button("Download driver") { model.downloadDriver() }.buttonStyle(.borderedProminent)
+                            Button("Import driver…") { model.chooseDriver() }
                             Link("Driver source", destination: NativeDriver.distributor)
-                        }.disabled(m.working)
-                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                     .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-                }
+                        }.disabled(model.working)
+                    } else if let device {
+                        deviceDetails(device)
+                    } else {
+                        Label(model.inventoryError ? "Could not read connected tokens" : "Connect a supported mToken",
+                              systemImage: "key.horizontal")
+                            .font(.title2.bold())
+                        if model.inventoryError {
+                            Text("Close other token utilities and try Refresh.").foregroundStyle(.secondary)
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+            }
+        }
+        .frame(minWidth: 740, minHeight: 520)
+        .toolbar {
+            ToolbarItemGroup {
+                Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.refreshDevices() } }
+                    .disabled(!model.driverReady || model.working)
+                Menu("Acrobat", systemImage: "doc") {
+                    Button("Copy module path") { model.copyModule() }
+                    Button("Open Acrobat") { model.openAcrobat() }
+                }.disabled(!model.driverReady)
+            }
+        }
+        .onChange(of: deviceID) { _ in certificateID = nil }
+        .onChange(of: model.devices.map(\.id)) { ids in
+            if deviceID.map({ !ids.contains($0) }) ?? true { deviceID = ids.first }
+        }
+        .sheet(item: $signing, onDismiss: {
+            model.signingSessionOpen = false
+            Task { await model.refreshDevices() }
+        }) { selection in
+            PDFSigningView(selection: selection)
+        }
+        .task { await model.initialize() }
+    }
+
+    @ViewBuilder private func row(_ title: String, _ value: String?) -> some View {
+        if let value, !value.isEmpty {
+            LabeledContent(title) { Text(value).textSelection(.enabled) }
+        }
+    }
+
+    private func memory(_ bytes: Int?) -> String? {
+        bytes.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .memory) }
+    }
+
+    private func deviceDetails(_ device: TokenDevice) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(device.title).font(.largeTitle.bold())
+            GroupBox("Device information") {
+                VStack(alignment: .leading, spacing: 7) {
+                    row("Manufacturer", device.manufacturer)
+                    row("Model", device.model)
+                    row("Serial number", device.serial)
+                    row("Slot", String(device.slot))
+                    row("Reader", device.reader)
+                    row("Hardware version", device.hardware)
+                    row("Firmware version", device.firmware)
+                    row("Minimum PIN length", device.minPIN.map(String.init))
+                    row("Maximum PIN length", device.maxPIN.map(String.init))
+                    row("PIN status", device.pinStatus)
+                    row("Total public memory", memory(device.publicTotal))
+                    row("Free public memory", memory(device.publicFree))
+                }.padding(6)
+            }
+            GroupBox("Public certificates") {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Token connection").font(.headline)
-                        Spacer()
-                        if m.working { ProgressView().controlSize(.small) }
+                    if device.publicCertificates.isEmpty {
+                        Text(device.certificateError == nil ? "No public certificates reported." :
+                                "The driver could not read public certificates from this token.")
+                            .foregroundStyle(.secondary)
                     }
-                    if let count = m.certificateCount {
-                        Label("\(count) public certificate\(count == 1 ? "" : "s") accessible", systemImage: count > 0 ? "checkmark.circle.fill" : "info.circle")
-                            .foregroundStyle(count > 0 ? Color.green : Color.secondary)
+                    ForEach(device.publicCertificates) { item in
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(item.subject).font(.headline).textSelection(.enabled)
+                            row("Issuer", item.issuer)
+                            row("Certificate serial", item.serial)
+                            row("Valid from", item.validFrom?.formatted(date: .abbreviated, time: .omitted))
+                            row("Expires", item.validUntil?.formatted(date: .abbreviated, time: .omitted))
+                            row("SHA-256", item.id)
+                            if device.publicCertificates.count > 1 {
+                                Button(certificate?.id == item.id ? "Selected for signing" : "Select certificate") {
+                                    certificateID = item.id
+                                }.disabled(certificate?.id == item.id)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        if item.id != device.publicCertificates.last?.id { Divider() }
                     }
-                    Text(m.message).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal:false,vertical:true)
-                    HStack {
-                        Button("Test token") { m.testToken() }.buttonStyle(.borderedProminent)
-                            .disabled(!m.driverReady || m.readers != 1 || m.working)
-                        Button("Refresh") { Task { await m.refreshReaders() } }
-                        Spacer()
-                    }
-                }
-                Divider()
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Sign in Adobe Acrobat").font(.headline)
-                    Text("Attach the native module in Acrobat’s signature preferences. Acrobat can use it after you close this app.").foregroundStyle(.secondary)
-                    HStack {
-                        Button("Copy module path") { m.copyModule() }
-                        Button("Open Acrobat") { m.openAcrobat() }
-                        Button(showInstructions ? "Hide setup" : "Setup instructions") { showInstructions.toggle() }
-                    }.disabled(!m.driverReady)
-                    if showInstructions {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("1. Acrobat → Preferences → Signatures.")
-                            Text("2. Identities & Trusted Certificates → More.")
-                            Text("3. PKCS#11 Modules and Tokens → Attach Module. Paste the copied path.")
-                            Text("4. Open a PDF → Use a certificate → Digitally sign. Enter your PIN only in Acrobat.")
-                            Text("Acrobat security policy can prevent third-party modules from loading. If blocked, do not disable platform security settings.").foregroundStyle(.secondary)
-                        }.font(.callout).padding(12)
-                         .frame(maxWidth: .infinity, alignment: .leading)
-                         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius:8))
-                    }
-                }
-                Text("Independent compatibility tool. Supports one CryptoIDA token. No PIN is collected by this app.").font(.caption).foregroundStyle(.secondary)
-            }.padding(24)
-        }.frame(minWidth: 660, idealWidth: 740, minHeight: 540, idealHeight: 670)
-         .task { await m.initialize() }
+                    Button("Sign PDF…") {
+                        guard let certificate, let serial = device.serial, !serial.isEmpty else { return }
+                        model.signingSessionOpen = true
+                        signing = TokenSigningSelection(token: device.title, serial: serial,
+                                                        certificate: certificate)
+                    }.buttonStyle(.borderedProminent)
+                        .disabled(model.polling || certificate == nil || device.serial?.isEmpty != false)
+                }.padding(6)
+            }
+        }
     }
 }
 
@@ -252,7 +274,7 @@ struct MainView: View {
 
     var body: some Scene {
         WindowGroup("Sovereign Token Bridge") {
-            MainView(m: model)
-        }.defaultSize(width: 740, height: 670)
+            MainView(model: model)
+        }.defaultSize(width: 980, height: 700)
     }
 }

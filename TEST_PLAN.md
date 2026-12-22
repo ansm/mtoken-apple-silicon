@@ -1,10 +1,10 @@
-# Native-driver acceptance checklist
+# Device inventory and PDF signing acceptance
 
-- [x] Verify the DMG contains only the ARM64 dashboard and read-only probe as executables.
-- [x] Import the official ProDigiSign ZIP and verify its selected FIPS 140-2 library against the expected hash and Longmai signer.
-- [x] Reject a modified ZIP while preserving the installed library.
-- [x] Detect the connected CryptoIDA and read a public certificate through the native driver without a PIN.
-- [ ] Attach the native module in Acrobat and confirm the public certificate appears.
-- [ ] With the dashboard closed, sign a test PDF in Acrobat and inspect signature integrity, trust and revocation.
-- [ ] Repeat setup on a clean Apple Silicon Mac, including the download button and Acrobat attachment.
-- [ ] If producing a Developer ID build, verify notarization and run the same checks with default security settings.
+- [x] Read the connected CryptoIDA’s metadata and public certificate with the native driver, without a PIN.
+- [x] Verify a two-slot fixture preserves the certificates on their respective devices.
+- [x] Resolve the selected public certificate and matching object ID through python-pkcs11 on the real token, without a PIN.
+- [x] Create and validate incremental signatures in an existing field and in a user-placed rectangle with a disposable software signing identity.
+- [ ] Verify simultaneous discovery and certificate selection with two physical devices.
+- [ ] Sign a disposable test document with the physical mToken and the owner’s PIN.
+- [ ] Confirm a signed PDF remains verifiable in an independent PDF viewer. Check issuer trust, revocation, and timestamp separately.
+- [ ] Repeat setup and signing on a clean Mac. Verify a Developer ID build and its notarization before public release.
