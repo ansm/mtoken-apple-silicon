@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<!-- Scoped exclusively to the isolated Intel worker; it must load the locally
+     hash-verified, patched, ad-hoc-signed vendor library. The native GUI and
+     PKCS#11 client do not receive this entitlement. -->
+<key>com.apple.security.cs.disable-library-validation</key><true/>
+</dict></plist>

@@ -1,0 +1,55 @@
+name: Build signed and notarized installer
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  signed:
+    runs-on: macos-15-intel
+    # Configure an environment with required reviewers before adding signing secrets.
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python -m unittest discover -s bridge -p 'test_*.py' -v
+      - run: python -m pip install 'PyInstaller==6.22.3'
+      - name: Import Developer ID and configure notarization
+        shell: bash
+        env:
+          P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/sovereign-release.keychain-db"
+          PASSWORD="$(openssl rand -hex 24)"
+          P12="$RUNNER_TEMP/signing.p12"
+          trap 'rm -f "$P12"' EXIT
+          printf '%s' "$P12_BASE64" | base64 -D > "$P12"
+          security create-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security import "$P12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          xcrun notarytool store-credentials sovereign-notary --keychain "$KEYCHAIN" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          echo "NOTARY_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+      - name: Build signed DMG and notarize
+        env:
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          NOTARY_PROFILE: sovereign-notary
+        run: packaging/build-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-token-bridge-arm64-notarized
+          path: dist/
+          if-no-files-found: error
+      - name: Remove temporary signing keychain
+        if: always()
+        run: |
+          if [[ -n "${NOTARY_KEYCHAIN:-}" ]]; then security delete-keychain "$NOTARY_KEYCHAIN" || true; fi
