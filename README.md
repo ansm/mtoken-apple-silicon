@@ -23,7 +23,7 @@ The app bundle and diagnostics run natively on Apple Silicon. The downloaded mod
 
 Use Xcode Command Line Tools on an Apple Silicon Mac and run `packaging/build-macos.sh` from the repository. It builds the ARM64 dashboard and diagnostic probe and writes the DMG and checksum to `dist/`.
 
-GitHub Actions builds development artifacts on pushes to `main` and on pull requests. A version tag matching `CFBundleShortVersionString` in `packaging/Info.plist` publishes a beta DMG and checksum. [Build workflow](https://github.com/ansm/mtoken-apple-silicon/actions/workflows/build.yml)
+GitHub Actions builds development artifacts on pushes to `main` and on pull requests. A version tag matching `CFBundleShortVersionString` in `packaging/Info.plist` publishes a beta DMG after the build and checksum verification pass. [Build workflow](https://github.com/ansm/mtoken-apple-silicon/actions/workflows/build.yml)
 
 ## Optional Apple-notarized builds
 

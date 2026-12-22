@@ -73,7 +73,9 @@ jobs:
 
           The DMG is unsigned and unnotarized. The app is ad-hoc signed. macOS Gatekeeper may block the downloaded app. Keep macOS security settings enabled.
 
-          The dashboard verifies the native Longmai driver before loading it. Follow the README for driver setup, Adobe Acrobat integration, and building locally from source without an Apple Developer account.
+          The dashboard downloads and verifies Longmai’s native PKCS#11 module. Acrobat loads it directly, so the dashboard can be closed before signing. If upgrading from v0.4, detach the old bridge module in Acrobat and attach the native module using the path copied from the dashboard.
+
+          Public certificate discovery was verified on the connected CryptoIDA. Acrobat signing with the native module is still pending. See the README for setup and build-from-source instructions.
           EOF
 
           gh release create "$GITHUB_REF_NAME" "$dmg" "$checksum" \
