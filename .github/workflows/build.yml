@@ -5,19 +5,28 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing version tag to retry on the Intel-hosted cross-build runner
+        type: string
+        required: false
 permissions:
   contents: read
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.release_tag && 'macos-15-intel' || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
       - name: Check tagged version
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.release_tag != ''
         run: |
           version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' packaging/Info.plist)
-          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
-            echo "Tag $GITHUB_REF_NAME does not match app version $version."
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "v$version" != "$RELEASE_TAG" ]]; then
+            echo "Expected the version tag v$version."
             exit 1
           fi
       - name: Build development DMG
@@ -30,12 +39,12 @@ jobs:
   publish:
     name: Publish beta prerelease
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: release-${{ github.ref }}
+      group: release-refs/tags/${{ inputs.release_tag || github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -47,16 +56,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
         working-directory: dist
         run: |
-          dmg="Sovereign-Token-Bridge-${GITHUB_REF_NAME#v}-arm64.dmg"
+          dmg="Sovereign-Token-Bridge-${RELEASE_TAG#v}-arm64.dmg"
           checksum="$dmg.sha256"
           test -s "$dmg"
           sha256sum --check --strict "$checksum"
 
-          if release=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease,assets); then
+          if release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets); then
             if jq -e '.isDraft and .isPrerelease' <<<"$release" >/dev/null; then
               # A previous attempt may have left a draft after an interrupted upload.
-              gh release upload "$GITHUB_REF_NAME" "$dmg" "$checksum" --clobber
-              gh release edit "$GITHUB_REF_NAME" --draft=false
+              gh release upload "$RELEASE_TAG" "$dmg" "$checksum" --clobber
+              gh release edit "$RELEASE_TAG" --draft=false
             else
               jq -e --arg dmg "$dmg" --arg checksum "$checksum" '
                 .isPrerelease and (.isDraft | not) and
@@ -78,6 +87,6 @@ jobs:
           Public certificate discovery was verified on the connected CryptoIDA. Acrobat signing with the native module is still pending. See the README for setup and build-from-source instructions.
           EOF
 
-          gh release create "$GITHUB_REF_NAME" "$dmg" "$checksum" \
-            --verify-tag --prerelease --title "Sovereign Token Bridge $GITHUB_REF_NAME (Beta)" \
+          gh release create "$RELEASE_TAG" "$dmg" "$checksum" \
+            --verify-tag --prerelease --title "Sovereign Token Bridge $RELEASE_TAG (Beta)" \
             --notes-file "$notes"
