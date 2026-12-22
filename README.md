@@ -9,11 +9,10 @@ Acrobat. This is an independent beta for the CryptoIDA model listed below.
 
 ## Download and install
 
-The project currently provides a **tested beta DMG** through GitHub Actions.
-Open a successful **Build macOS app** run and download the
-`sovereign-token-bridge-arm64-dev` artifact. Extract the ZIP to get the DMG
-and its SHA-256 checksum. Tagged downloads will appear on GitHub Releases
-when published. [GitHub Actions builds](https://github.com/ansm/mtoken-apple-silicon/actions/workflows/build.yml) · [GitHub Releases](https://github.com/ansm/mtoken-apple-silicon/releases)
+Download the **Apple Silicon beta DMG** and its SHA-256 checksum from the
+prerelease on GitHub Releases. Builds from `main` are also available as the
+`sovereign-token-bridge-arm64-dev` artifact on successful **Build macOS app**
+runs. [GitHub Releases](https://github.com/ansm/mtoken-apple-silicon/releases) · [GitHub Actions builds](https://github.com/ansm/mtoken-apple-silicon/actions/workflows/build.yml)
 
 The beta DMG is **unsigned and unnotarized**. The app inside it is ad-hoc signed.
 Gatekeeper may block a downloaded copy. Keep macOS security settings enabled.
@@ -126,6 +125,10 @@ It runs hardware-free tests on Linux, then builds an ARM64 GUI, native probe, un
 PKCS#11 library and an x86_64 frozen worker on an Intel macOS CI runner. The
 output is a drag-to-Applications DMG with a SHA-256 checksum under the
 `sovereign-token-bridge-arm64-dev` workflow artifact.
+
+Push a version tag such as `v0.4.0` to publish those two files as a GitHub
+prerelease after the tests and build pass. The tag must match
+`CFBundleShortVersionString` in `packaging/Info.plist`.
 
 ## Build from source
 

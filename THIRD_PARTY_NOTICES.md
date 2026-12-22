@@ -7,6 +7,9 @@
   (g10 Code GmbH, Andreas Jellinghaus, Red Hat, Inc.; p11-kit).
 - A built app includes the CPython runtime and standard library under the Python
   Software Foundation license (see Python-LICENSE.txt in the app bundle).
+- The Intel worker built by GitHub Actions includes OpenSSL 3, copyright the
+  OpenSSL Project Authors. It is distributed under the Apache License 2.0
+  (see OpenSSL-LICENSE.txt in the app bundle). [OpenSSL license](https://www.openssl-library.org/source/license/)
 - PyInstaller is used to freeze the Intel helper (GPL with bootloader exception;
   see https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt).
   This exception permits distribution of applications frozen by PyInstaller.

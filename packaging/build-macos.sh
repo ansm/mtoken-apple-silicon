@@ -53,7 +53,7 @@ else
 fi
 xcrun swift -module-cache-path "$MODULE_CACHE" packaging/icon.swift "$ROOT/build/AppIcon.iconset"
 iconutil -c icns "$ROOT/build/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
-cp LICENSE THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
+cp LICENSE THIRD_PARTY_NOTICES.md packaging/OpenSSL-LICENSE.txt "$APP/Contents/Resources/"
 # Include upstream Python license from the interpreter used to freeze the worker.
 "${python[@]}" - <<'PY'
 import pathlib, sysconfig, shutil, PyInstaller
@@ -84,7 +84,8 @@ STAGE="$ROOT/build/dmg"
 mkdir "$STAGE"
 ditto "$APP" "$STAGE/Sovereign Token Bridge.app"
 ln -s /Applications "$STAGE/Applications"
-DMG="$ROOT/dist/Sovereign-Token-Bridge-0.4.0-arm64.dmg"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' packaging/Info.plist)"
+DMG="$ROOT/dist/Sovereign-Token-Bridge-$VERSION-arm64.dmg"
 hdiutil create -volname "Sovereign Token Bridge" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$DMG"
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   codesign --force --sign "$SIGN_IDENTITY" --timestamp "$DMG"

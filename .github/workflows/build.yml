@@ -2,6 +2,7 @@ name: Build macOS app
 on:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -21,6 +22,14 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+      - name: Check tagged version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' packaging/Info.plist)
+          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match app version $version."
+            exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -34,3 +43,55 @@ jobs:
           name: sovereign-token-bridge-arm64-dev
           path: dist/
           if-no-files-found: error
+  publish:
+    name: Publish beta prerelease
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sovereign-token-bridge-arm64-dev
+          path: dist
+      - name: Verify and publish DMG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist
+        run: |
+          dmg="Sovereign-Token-Bridge-${GITHUB_REF_NAME#v}-arm64.dmg"
+          checksum="$dmg.sha256"
+          test -s "$dmg"
+          sha256sum --check --strict "$checksum"
+
+          if release=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease,assets); then
+            if jq -e '.isDraft and .isPrerelease' <<<"$release" >/dev/null; then
+              # A previous attempt may have left a draft after an interrupted upload.
+              gh release upload "$GITHUB_REF_NAME" "$dmg" "$checksum" --clobber
+              gh release edit "$GITHUB_REF_NAME" --draft=false
+            else
+              jq -e --arg dmg "$dmg" --arg checksum "$checksum" '
+                .isPrerelease and (.isDraft | not) and
+                any(.assets[]; .name == $dmg) and any(.assets[]; .name == $checksum)
+              ' <<<"$release" >/dev/null
+              echo "The beta prerelease and both assets are already published."
+            fi
+            exit 0
+          fi
+
+          notes="$RUNNER_TEMP/beta-release-notes.md"
+          cat > "$notes" <<'EOF'
+          Apple Silicon beta for the Longmai mToken CryptoIDA. This release includes the drag-to-Applications DMG and its SHA-256 checksum.
+
+          The DMG is unsigned and unnotarized. The app is ad-hoc signed. macOS Gatekeeper may block the downloaded app. Keep macOS security settings enabled.
+
+          The dashboard verifies the original vendor library before loading it. Follow the README for driver setup, Adobe Acrobat integration, and building locally from source without an Apple Developer account.
+          EOF
+
+          gh release create "$GITHUB_REF_NAME" "$dmg" "$checksum" \
+            --verify-tag --prerelease --title "Sovereign Token Bridge $GITHUB_REF_NAME (Beta)" \
+            --notes-file "$notes"
