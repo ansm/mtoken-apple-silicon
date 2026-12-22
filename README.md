@@ -7,12 +7,21 @@ module for Adobe Acrobat. The installer includes the Intel worker and its
 Python runtime. End-user setup takes place in Finder, the dashboard and
 Acrobat. This is an independent beta for the CryptoIDA model listed below.
 
-## Installation
+## Download and install
 
-1. Once published, download the **notarized** Apple Silicon DMG from
-   [GitHub Releases](https://github.com/ansm/mtoken-apple-silicon/releases).
-   Open it, drag **Sovereign Token Bridge** into **Applications**, and eject
-   the disk image.
+The project currently provides a **tested beta DMG** through GitHub Actions.
+Open a successful **Build macOS app** run and download the
+`sovereign-token-bridge-arm64-dev` artifact. Extract the ZIP to get the DMG
+and its SHA-256 checksum. Tagged downloads will appear on GitHub Releases
+when published. [GitHub Actions builds](https://github.com/ansm/mtoken-apple-silicon/actions/workflows/build.yml) · [GitHub Releases](https://github.com/ansm/mtoken-apple-silicon/releases)
+
+The beta DMG is **unsigned and unnotarized**. The app inside it is ad-hoc signed.
+Gatekeeper may block a downloaded copy. Keep macOS security settings enabled.
+You can also [build the app from source](#build-from-source) without an Apple
+Developer account or a Developer ID certificate. [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445)
+
+1. Open the DMG, drag **Sovereign Token Bridge** into **Applications**, and
+   eject the disk image.
 2. Open the copy in **Applications**. If Rosetta is not installed, click **Set up Rosetta** and
    follow macOS's Rosetta installation prompt. Click **Refresh setup**.
 3. Click **Download driver**. The app downloads the original ZIP, verifies
@@ -109,26 +118,22 @@ The worker's library-validation exception, when signed with Developer ID, is
 scoped to that helper because the imported module is patched in a temporary
 copy and ad-hoc signed. No OS-wide security controls are modified.
 
-## Build / publish (maintainers only)
+## Automated beta build
 
-The repository includes two GitHub Actions workflows.
-
-### Development build
-
-Select **Actions → Build macOS app → Run workflow**. It runs hardware-free
-tests on Linux, then builds a native ARM64 GUI, native probe, universal
+**Build macOS app** runs automatically on pushes to `main` and on pull
+requests. You can also start it from **Actions → Build macOS app → Run workflow**.
+It runs hardware-free tests on Linux, then builds an ARM64 GUI, native probe, universal
 PKCS#11 library and an x86_64 frozen worker on an Intel macOS CI runner. The
 output is a drag-to-Applications DMG with a SHA-256 checksum under the
 `sovereign-token-bridge-arm64-dev` workflow artifact.
 
-The development build is ad-hoc signed, not notarized; Gatekeeper may prevent
-launching it. It is for development/testing, not the public release. Do not
-offer users instructions to turn off security checks.
+## Build from source
 
-For a local maintainer build, use the Xcode Command Line Tools and Intel or
-universal2 CPython 3.12 or 3.13. On Apple Silicon, run the dependency install
-under Rosetta. The build script automatically launches Python as Intel on
-Apple Silicon.
+Clone or download this repository and run the commands below from its root.
+Use the Xcode Command Line Tools and Intel or universal2 CPython 3.12 or 3.13.
+On Apple Silicon, run the dependency install under Rosetta. The build script
+automatically launches Python as Intel on Apple Silicon and produces the same
+type of beta installer as GitHub Actions.
 
 ```sh
 python3 -m venv .venv
@@ -139,11 +144,12 @@ PYTHON="$PWD/.venv/bin/python" packaging/build-macos.sh
 On an Intel Mac, omit `arch -x86_64`. The app bundle is written to `build/`
 and the DMG and SHA-256 checksum to `dist/`.
 
-### Public release
+## Optional Apple-notarized builds
 
-Public distribution requires a Developer ID Application signing identity and
-access to Apple's notarization service. Configure a GitHub environment named
-`release` with required reviewers and the following secrets. [Apple notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/)
+Maintainers who have a Developer ID Application signing identity and access
+to Apple's notarization service can produce a notarized DMG through the
+separate **Build signed and notarized installer** workflow. Configure a GitHub
+environment named `release` with the following secrets. [Apple notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/)
 
 | Secret | Meaning |
 |---|---|
@@ -158,10 +164,8 @@ Run **Actions → Build signed and notarized installer → Run workflow** from a
 reviewed branch. It imports the credentials into a temporary runner keychain,
 signs nested code and the app, creates the DMG, submits it for notarization,
 staples and validates the ticket, and outputs the notarized artifact and
-checksum. This workflow intentionally does **not** automatically publish a
-GitHub Release. Verify the installer on a clean Apple Silicon Mac first; then
-manually create a GitHub Release and upload the notarized DMG and checksum
-instead of the development artifact.
+checksum for a maintainer to test on a clean Apple Silicon Mac and publish
+manually.
 
 Before opening this repository publicly, review the proposed MIT license
 attribution, third-party notices, vendor license and permission to use this
@@ -180,9 +184,9 @@ attached the module and used the CryptoIDA to sign a PDF.
 
 Hardware-free tests exercise the PKCS#11 proxy with a mock provider, transport
 translation and driver import. GitHub Actions passed the Linux tests and built
-the development DMG on a push to `main`. On macOS, seven tests pass and the
-Linux-only trampoline test is skipped. Public release still requires Developer
-ID signing, notarization, and the clean-Mac checks in the [acceptance checklist](TEST_PLAN.md).
+the beta DMG on a push to `main`. On macOS, seven tests pass and the Linux-only
+trampoline test is skipped. The [acceptance checklist](TEST_PLAN.md) tracks
+clean-Mac and notarized-build testing.
 
 ## Uninstall
 

@@ -15,16 +15,14 @@ Use a test document and the correct PIN, never reset a production token.
 - [x] The device owner attached the installed module in Adobe Acrobat and
       signed a PDF using the CryptoIDA.
 
-## Release acceptance
+## Further beta testing
 
 - [x] Verify the hardware-free tests and development installer build run in
       [GitHub Actions](https://github.com/ansm/mtoken-apple-silicon/actions/runs/51048517190).
-- [ ] Sign/notarize the DMG; Gatekeeper accepts it on a clean Mac (without
-      changing security settings).
-- [ ] Drag to Applications and open the notarized app. On a Mac without Rosetta, the setup
-      prompt appears and refresh detects success.
-- [ ] Repeat **Download driver** and **Import driver** on the notarized build.
-      Confirm a different driver version and a deliberately modified ZIP are rejected.
+- [ ] On a Mac without Rosetta, confirm the setup prompt appears and refresh
+      detects successful installation.
+- [ ] Confirm **Import driver** rejects a different driver version and a
+      deliberately modified ZIP.
 - [ ] Launch/quit/relaunch, and optionally log out/in with launch-at-login
       enabled. Ensure no duplicate service or stale active socket.
 - [ ] With no token, reader shows disconnected; plug in the supported token,
@@ -43,3 +41,10 @@ Use a test document and the correct PIN, never reset a production token.
 - [ ] Check the app does not capture PINs, certificate contents or signed PDF
       data in UI logs and performs no unsolicited network access.
 - [ ] Detach module, disable login item, uninstall; verify no service remains.
+
+## Optional notarized build
+
+- [ ] Sign and notarize the DMG. Confirm Gatekeeper accepts it on a clean Mac
+      with default security settings.
+- [ ] Install into Applications and repeat driver setup, certificate discovery
+      and Acrobat signing with a test PDF.
