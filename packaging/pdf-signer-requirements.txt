@@ -4,6 +4,7 @@ certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.3
 cryptography==51.0.1
+fonttools==4.69.1
 idna==3.22
 lxml==6.2.1
 macholib==1.16.4
@@ -19,5 +20,6 @@ PyYAML==6.0.5
 requests==2.34.2
 setuptools==84.2.1
 tzlocal==5.4.5
+uharfbuzz==0.57.0
 uritools==7.0.3
 urllib3==2.8.1

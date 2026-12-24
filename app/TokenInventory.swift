@@ -14,18 +14,18 @@ struct TokenDevice: Decodable, Identifiable {
     let maxPIN: Int?
     let publicTotal: Int?
     let publicFree: Int?
-    let flags: Int?
+    var flags: Int?
     let reader: String?
     let certificateError: Int?
     var certificates: [Data]?
 
     var id: String { "\(manufacturer ?? "")|\(model ?? "")|\(serial ?? "")|\(slot)" }
     var title: String { (label?.isEmpty == false ? label : model) ?? "Smart card" }
+    var pinRetryStatus: PINRetryStatus { PINRetryStatus(flags: flags) }
+
     var pinStatus: String? {
         guard let flags else { return nil }
-        if flags & 0x40000 != 0 { return "Locked" }
-        if flags & 0x20000 != 0 { return "Final attempt" }
-        if flags & 0x10000 != 0 { return "Attempts running low" }
+        if let warning = pinRetryStatus.warning { return warning }
         if flags & 0x8 == 0 { return "User PIN not initialized" }
         return "No PIN warning reported"
     }
@@ -36,8 +36,27 @@ struct TokenDevice: Decodable, Identifiable {
     }
 }
 
+struct PINRetryStatus {
+    let flags: Int?
+
+    var locked: Bool { (flags ?? 0) & 0x40000 != 0 }
+
+    var warning: String? {
+        let flags = flags ?? 0
+        if locked { return "0 attempts remaining. The PIN is locked." }
+        if flags & 0x20000 != 0 { return "1 attempt remaining. Another incorrect PIN can lock the token." }
+        if flags & 0x10000 != 0 { return "PIN retries are limited. The driver did not report an exact count." }
+        return nil
+    }
+
+    var failureWarning: String {
+        warning ?? "The driver did not report the remaining attempts. Repeated incorrect PINs can lock the token."
+    }
+}
+
 struct TokenCertificate: Identifiable {
     let id: String
+    let der: Data
     let subject: String
     let issuer: String?
     let serial: String?
@@ -46,6 +65,7 @@ struct TokenCertificate: Identifiable {
 
     init?(_ der: Data) {
         guard let certificate = SecCertificateCreateWithData(nil, der as CFData) else { return nil }
+        self.der = der
         id = SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
         subject = (SecCertificateCopySubjectSummary(certificate) as String?) ?? "Certificate"
         let values = SecCertificateCopyValues(certificate, [

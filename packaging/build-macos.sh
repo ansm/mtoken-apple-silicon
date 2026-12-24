@@ -28,7 +28,7 @@ if [[ -n "${SIGN_IDENTITY:-}" ]]; then
 fi
 "$PYTHON" -m PyInstaller --noconfirm --onedir --windowed --target-arch arm64 \
   --name PDFSigner --osx-bundle-identifier com.cyreneai.sovereigntokenbridge.signer \
-  --collect-data pyhanko --distpath "$WORK/frozen" --workpath "$WORK/pyinstaller" --specpath "$WORK" \
+  --collect-data pyhanko --collect-submodules fontTools.ttLib.tables --distpath "$WORK/frozen" --workpath "$WORK/pyinstaller" --specpath "$WORK" \
   ${pyi_args[@]+"${pyi_args[@]}"} app/pdf_signer.py
 SIGNER="$APP/Contents/Helpers/PDFSigner.app"
 ditto "$WORK/frozen/PDFSigner.app" "$SIGNER"

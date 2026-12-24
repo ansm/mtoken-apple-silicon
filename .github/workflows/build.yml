@@ -83,13 +83,13 @@ jobs:
 
           notes="$RUNNER_TEMP/beta-release-notes.md"
           cat > "$notes" <<'EOF'
-          Apple Silicon beta for the Longmai mToken CryptoIDA. This release includes the drag-to-Applications DMG and its SHA-256 checksum.
+          Apple Silicon beta for the Longmai mToken CryptoIDA. Download the DMG and drag Sovereign Token Bridge to Applications. A SHA-256 checksum is included.
 
           The DMG is unsigned and unnotarized. The app is ad-hoc signed. macOS Gatekeeper may block the downloaded app. Keep macOS security settings enabled.
 
-          The dashboard downloads and verifies Longmai’s native PKCS#11 module. Acrobat loads it directly, so the dashboard can be closed before signing. If upgrading from v0.4, detach the old bridge module in Acrobat and attach the native module using the path copied from the dashboard.
+          Open **Driver Setup** in the app to download and verify Longmai’s native PKCS#11 driver from ProDigiSign. Select a token to view its certificates, export a public certificate, or change its PIN. The app can sign PDFs and check their signatures locally. Adobe Acrobat can also load the native module directly.
 
-          Public certificate discovery was verified on the connected CryptoIDA. Acrobat signing with the native module is still pending. See the README for setup and build-from-source instructions.
+          The PDF signer uses a vector stamp with a green key and a “Digitally Signed By” label. See the repository README and test plan for setup instructions and verification coverage.
           EOF
 
           gh release create "$RELEASE_TAG" "$dmg" "$checksum" \

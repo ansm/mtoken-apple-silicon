@@ -1,13 +1,20 @@
 # Sovereign Token Bridge
 
-Independent setup and diagnostics utility for the Longmai mToken CryptoIDA on Apple Silicon. The app installs Longmai’s signed native PKCS#11 library into your user account. It lists connected tokens and public certificates and can sign PDFs locally.
+Independent setup and diagnostics utility for the Longmai mToken CryptoIDA on Apple Silicon. The app installs Longmai’s signed native PKCS#11 library into your user account. It lists connected tokens and their certificates and can sign PDFs locally.
 
 ## Install and set up
 
 1. Open the Apple Silicon DMG and drag **Sovereign Token Bridge** to **Applications**.
-2. Open the app and click **Download driver**. It downloads the ProDigiSign ZIP and extracts Longmai’s FIPS 140-2 module without running the installer. **Import driver…** accepts the same ZIP or the exact signed `libcryptoida_pkcs11_f2.dylib`. [ProDigiSign macOS driver](https://prodigisign.com/utilities/)
-3. Plug in your tokens. Select a token in the sidebar to see the device information and public certificates reported by the driver. The app displays PIN status flags and public memory when available. PKCS#11 does not provide an exact retries-left count.
-4. Select a certificate and choose **Sign PDF…**. Open an unencrypted PDF. Choose an existing unsigned signature field or click a page to place a signature. Enter the token PIN in the app and save a signed copy.
+2. Open the app and click **Download Driver** on the setup screen. You can reopen it anytime with **Driver Setup** at the bottom of the sidebar. The panel reports when the driver is already installed. It downloads the ProDigiSign ZIP and extracts Longmai’s FIPS 140-2 module without running the installer. **Import driver…** accepts the same ZIP or the exact signed `libcryptoida_pkcs11_f2.dylib`. [ProDigiSign macOS driver](https://prodigisign.com/utilities/)
+3. Plug in your tokens. Select one in the sidebar to see its certificates above its device information. **Log In to Token…** opens a session and shows any additional certificates and the number of signing keys the driver exposes. **Lock Token** closes that session. PIN status and public memory appear when the driver supplies them.
+4. Select a certificate and choose **Sign PDF…**. Use the green window control to expand the signer. Open an unencrypted PDF. Select a signature field from **Signature location** or click it in the preview. The preview highlights the field and scrolls to its page. To add a signature field, choose **Place on page** and click the page.
+5. Click **Sign Now**. Enter the PIN if the selected token needs to be unlocked in this app. The app replaces the original file after signing succeeds and displays the saved signature immediately. New signatures use embedded vector text, with a prominent signer name beside the signing date and a green key symbol. Small signature fields use a compact layout. Click a signed field and choose **Verification Details…** to see the PDF signature checks, coverage, certificate information, and current macOS certificate trust. The offline check does not verify timestamp authority trust or perform online revocation checks.
+
+### PIN changes and certificate export
+
+- Under **Token access**, click **Change PIN…**. Verify your current PIN, enter the new PIN twice, and confirm. The app reports the final attempt and lockout when available. The standard PKCS#11 driver exposes warning flags. The app indicates when the remaining count is unavailable. [PKCS#11 token information](https://docs.oasis-open.org/pkcs11/pkcs11-base/v2.40/cos01/pkcs11-base-v2.40-cos01.html)
+- Click **Export Public Certificate…** on a certificate to save a `.cer` file with its public key. In Keychain Access, choose **File → Import Items** and select the file. The signing key stays on the hardware token. [Apple Keychain Access guide](https://support.apple.com/guide/keychain-access/kyca35961/mac)
+- Choose **Sovereign Token Bridge → About Sovereign Token Bridge** for the app version and credits.
 
 For Acrobat, use **Acrobat → Copy module path** in the toolbar. Attach that module under **Acrobat → Preferences → Signatures → Identities & Trusted Certificates → More → PKCS#11 Modules and Tokens**. When upgrading from v0.4, detach the old `libSovereignTokenPKCS11.dylib` registration first. [Adobe signing setup](https://helpx.adobe.com/acrobat/desktop/e-sign-documents/learn-about-signatures/setup-certified-signing.html)
 
@@ -16,7 +23,7 @@ The app, diagnostics, and on-demand PDF signer run natively on Apple Silicon. Th
 ## Security and compatibility
 
 - The selected library is `libcryptoida_pkcs11_f2.dylib`, verified by SHA-256 and Longmai’s Developer ID. The downloaded ZIP is hash-pinned before extraction. Vendor binaries are obtained at setup and are excluded from this repository and DMG.
-- The dashboard supports the tested Longmai mToken CryptoIDA (`055c:0223`). The ARM64 diagnostic reads public certificate objects without logging in or changing token data. The signing helper uses pyHanko and the selected token to create an incremental PDF signature. The app sends the PIN to the helper over a local pipe. Private keys stay on the token.
+- The dashboard supports the tested Longmai mToken CryptoIDA (`055c:0223`). The ARM64 diagnostic reads public certificate objects without logging in or changing token data. The signing helper uses pyHanko and the selected token to create an incremental PDF signature. The app sends the PIN to its on-demand helper over a local pipe. The helper keeps the selected session open until you lock the token, switch tokens, or close the app. Private keys stay on the token.
 - The stable module path is `~/Library/Application Support/Sovereign Token Bridge/Native Driver/libcryptoida_pkcs11_f2.dylib`. Acrobat connects directly to the driver at this path.
 - See [the test checklist](TEST_PLAN.md) for the verified scope. The previous bridge implementation is preserved under the v0.4.0 Git tag.
 
